@@ -8,7 +8,7 @@ import {
   type OvertimeStats,
 } from "@/lib/overtime/types";
 import type { AllowedUser } from "@/lib/auth/allowed-users";
-import { LeaveRequestForm } from "@/components/leave/leave-request-form";
+import { LeaveRequestForm, type LeavePrefillPayload } from "@/components/leave/leave-request-form";
 import { OvertimeRequestForm } from "@/components/overtime/overtime-request-form";
 import { TeamCalendar } from "@/components/calendar/team-calendar";
 import { AdminOverview } from "@/components/admin/admin-overview";
@@ -19,7 +19,7 @@ import { OvertimeReceiptModal } from "@/components/overtime/overtime-receipt-mod
 import { cancelLeaveRequest } from "@/app/actions/leave";
 import { cancelOvertimeRequest } from "@/app/actions/overtime";
 import { signOut } from "@/app/login/actions";
-import { getKenyanHolidays } from "@/lib/leave/holidays";
+import { calculateWorkingDaysDetailed } from "@/lib/leave/holidays";
 import {
   CalendarIcon,
   ClockIcon,
@@ -93,39 +93,30 @@ export function DashboardShell({
   const [overtimeStatusFilter, setOvertimeStatusFilter] = useState<string>("all");
   const [overtimePage, setOvertimePage] = useState<number>(1);
   const [expandedLeaveId, setExpandedLeaveId] = useState<string | null>(null);
+  const [expandedRecentId, setExpandedRecentId] = useState<string | null>(null);
   const [leaveSearchQuery, setLeaveSearchQuery] = useState("");
   const [prefillOvertimeClaim, setPrefillOvertimeClaim] = useState<OvertimeRecord | null>(null);
   const [selectedLeaveCategory, setSelectedLeaveCategory] = useState<string | null>(null);
+  const [leavePrefill, setLeavePrefill] = useState<LeavePrefillPayload | null>(null);
 
-  const nextPublicHoliday = useMemo(() => {
-    try {
-      const year = new Date().getFullYear();
-      const holidaysMap = getKenyanHolidays(year);
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const sortedDates = Array.from(holidaysMap.keys()).sort();
-      const upcoming = sortedDates.find((d) => d >= todayStr);
-      if (upcoming) {
-        const name = holidaysMap.get(upcoming);
-        const [y, m, d] = upcoming.split("-").map(Number);
-        const dateObj = new Date(y, m - 1, d);
-        const formatted = dateObj.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-        return `${name} (${formatted})`;
-      }
-      const nextYearHolidays = getKenyanHolidays(year + 1);
-      const nextYearSorted = Array.from(nextYearHolidays.keys()).sort();
-      if (nextYearSorted.length > 0) {
-        const first = nextYearSorted[0];
-        const name = nextYearHolidays.get(first);
-        const [y, m, d] = first.split("-").map(Number);
-        const dateObj = new Date(y, m - 1, d);
-        const formatted = dateObj.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-        return `${name} (${formatted})`;
-      }
-    } catch {
-      // fallback
-    }
-    return "Madaraka Day (Jun 1)";
-  }, []);
+  const annualDeadlineInfo = useMemo(() => {
+    const annual = myBalances.find((b) => b.leaveType.code === "annual");
+    if (!annual || annual.remaining <= 0) return null;
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+      now.getDate()
+    ).padStart(2, "0")}`;
+    const yearEndIso = `${currentYear}-12-31`;
+    const workingDaysLeft =
+      todayIso <= yearEndIso
+        ? calculateWorkingDaysDetailed(todayIso, yearEndIso).workingDays
+        : 0;
+    return {
+      remaining: annual.remaining,
+      carriedForward: annual.carriedForward,
+      workingDaysLeft,
+    };
+  }, [myBalances, currentYear]);
 
   const memberMap = useMemo(() => new Map(teamMembers.map((m) => [m.email.toLowerCase(), m])), [teamMembers]);
   const leaveTypeMap = useMemo(() => new Map(leaveTypes.map((t) => [t.code, t])), [leaveTypes]);
@@ -428,9 +419,9 @@ export function DashboardShell({
               >
                 <ChartBarIcon className="h-4 w-4" />
                 <span>Admin &amp; Metrics</span>
-                {(pendingLeaveApprovals.length > 0 || pendingOvertimeApprovals.length > 0) && (
-                  <span className="ml-1 rounded-md bg-[#C4ECD0] text-[#003317] border border-[#A8D0B5] px-2 py-0.5 text-[11px] font-bold">
-                    {pendingLeaveApprovals.length + pendingOvertimeApprovals.length}
+                {pendingLeaveApprovals.length + pendingOvertimeApprovals.length > 0 && (
+                  <span className="ml-1 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] px-2 py-0.5 text-xs font-semibold">
+                    Pending your approval ({pendingLeaveApprovals.length + pendingOvertimeApprovals.length})
                   </span>
                 )}
               </button>
@@ -466,119 +457,202 @@ export function DashboardShell({
 
         {/* TAB 1: LEAVE REQUESTS */}
         {activeTab === "leave" && (
-          <div className="flex flex-col w-full">
-            {/* Main Grid: Two-Column Airy Layout (7 cols / 5 cols) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
-              {/* LEFT COLUMN: Circular Leave Balance Widgets (7 Columns) */}
-              <div className="lg:col-span-7 flex flex-col gap-space-lg">
-                {/* Section Header */}
-                <div className="flex justify-between items-end">
-                  <div>
-                    <h2 className="font-headline-md text-on-surface">Available Balances</h2>
-                    <p className="text-body-md text-on-surface-variant">Real-time quota tracking across enterprise categories</p>
+          <div className="flex flex-col w-full gap-6">
+            {/* Top Alerts Row: Year-End Expiry + Approver Pending Action */}
+            {(annualDeadlineInfo || (isApprover && pendingLeaveApprovals.length + pendingOvertimeApprovals.length > 0)) && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                {annualDeadlineInfo && (
+                  <div className="flex-1 rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/70 px-4 py-3 text-sm text-[#78350F]">
+                    <span className="font-semibold">
+                      {annualDeadlineInfo.remaining} annual {annualDeadlineInfo.remaining === 1 ? "day" : "days"} expire on 31 Dec
+                    </span>{" "}
+                    <span>
+                      ({annualDeadlineInfo.workingDaysLeft} working{" "}
+                      {annualDeadlineInfo.workingDaysLeft === 1 ? "day" : "days"} left this year). Plan them now.
+                    </span>
+                    {annualDeadlineInfo.carriedForward > 0 && (
+                      <span className="ml-1.5 font-medium">
+                        (Includes {annualDeadlineInfo.carriedForward} carried-over days.)
+                      </span>
+                    )}
                   </div>
+                )}
+
+                {isApprover && pendingLeaveApprovals.length + pendingOvertimeApprovals.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const el = document.getElementById("leave-history-section");
-                      el?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="text-body-sm font-medium text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                    onClick={() => setActiveTab("admin")}
+                    className="shrink-0 rounded-xl border border-primary/30 bg-primary-container/15 px-4 py-3 text-sm font-semibold text-primary hover:bg-primary-container/25 transition cursor-pointer"
                   >
-                    <span>View Accrual History</span>
-                    <ChevronDownIcon className="h-3.5 w-3.5" />
+                    Pending your approval ({pendingLeaveApprovals.length + pendingOvertimeApprovals.length}) &rarr;
                   </button>
-                </div>
+                )}
+              </div>
+            )}
 
-                {/* Balance Cards Bento Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
-                  {myBalances.map(({ leaveType, entitled, baseEntitled, carriedForward, approved, pending, remaining }, idx) => {
-                    const todayStr = new Date().toISOString().slice(0, 10);
-                    const activeLeave = myLeaveRequests.find(
-                      (r) =>
-                        r.status === "approved" &&
-                        r.leave_type === leaveType.code &&
-                        r.start_date <= todayStr &&
-                        r.end_date >= todayStr
-                    );
-                    const upcomingLeave = myLeaveRequests
-                      .filter(
-                        (r) =>
-                          (r.status === "approved" || r.status === "pending") &&
-                          r.leave_type === leaveType.code &&
-                          r.end_date >= todayStr
-                      )
-                      .sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
+            {/* Compact 1-Row Leave Balances Strip */}
+            <section aria-label="Available leave balances">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {myBalances.map(({ leaveType, entitled, baseEntitled, carriedForward, approved, pending, remaining }) => (
+                  <LeaveRadialStackedCard
+                    key={leaveType.code}
+                    leaveType={leaveType}
+                    entitled={entitled}
+                    baseEntitled={baseEntitled}
+                    carriedForward={carriedForward}
+                    approved={approved}
+                    pending={pending}
+                    remaining={remaining}
+                    isSelected={selectedLeaveCategory === leaveType.code}
+                    onSelectType={(code) => setSelectedLeaveCategory(code)}
+                  />
+                ))}
+              </div>
+            </section>
 
-                    return (
-                      <LeaveRadialStackedCard
-                        key={leaveType.code}
-                        categoryIndex={idx + 1}
-                        leaveType={leaveType}
-                        entitled={entitled}
-                        baseEntitled={baseEntitled}
-                        carriedForward={carriedForward}
-                        approved={approved}
-                        pending={pending}
-                        remaining={remaining}
-                        activeLeaveRequest={activeLeave}
-                        upcomingLeaveRequest={upcomingLeave}
-                        onSelectType={(code) => setSelectedLeaveCategory(code)}
-                      />
-                    );
-                  })}
-                </div>
+            {/* Main Grid: Form First (Left / Top) + Recent Activity & History (Right) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* LEFT / TOP COLUMN: Apply for Leave Form */}
+              <div className="lg:col-span-6">
+                <LeaveRequestForm
+                  currentUserEmail={currentUserEmail}
+                  leaveTypes={leaveTypes}
+                  balances={myBalances}
+                  teamMembers={teamMembers}
+                  existingRequests={allLeaveRequests}
+                  externalSelectedType={selectedLeaveCategory}
+                  externalPrefill={leavePrefill}
+                  onSelectType={(code) => setSelectedLeaveCategory(code)}
+                />
+              </div>
 
-                {/* Recent Requests History Preview */}
-                <div className="bg-surface-container-low p-6 lg:p-7 rounded-xl shadow-xs border border-surface-container-high mt-space-sm">
-                  <div className="flex justify-between items-center mb-5">
-                    <h3 className="font-headline-sm text-on-surface">Recent Leave Activity</h3>
-                    <span className="text-label-sm bg-surface-container px-3 py-1 rounded-full text-on-surface-variant font-medium">
-                      Showing Last {Math.min(3, myLeaveRequests.length)} Requests
+              {/* RIGHT COLUMN: Interactive Recent Activity & Full Leave History */}
+              <div className="lg:col-span-6 flex flex-col gap-6">
+                {/* Recent Leave Activity */}
+                <div className="bg-surface-container-low p-6 rounded-xl shadow-xs border border-surface-container-high">
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="font-headline-sm text-on-surface">Recent Activity</h3>
+                    <span className="text-xs bg-surface-container px-3 py-1 rounded-full text-[#3D4A3F] font-medium">
+                      Last {Math.min(4, myLeaveRequests.length)} requests
                     </span>
                   </div>
 
                   {myLeaveRequests.length === 0 ? (
-                    <p className="text-body-sm text-on-surface-variant py-4 text-center">
+                    <p className="text-sm text-[#3D4A3F] py-4 text-center">
                       You have not submitted any leave requests yet.
                     </p>
                   ) : (
                     <div className="flex flex-col gap-3">
-                      {myLeaveRequests.slice(0, 3).map((r) => {
+                      {myLeaveRequests.slice(0, 4).map((r) => {
                         const type = leaveTypeMap.get(r.leave_type);
+                        const handover = memberMap.get(r.handover_email?.toLowerCase() || "");
                         const isApproved = r.status === "approved";
                         const isPending = r.status === "pending";
                         const isRejected = r.status === "rejected";
+                        const isExpanded = expandedRecentId === r.id;
 
                         return (
                           <div
                             key={r.id}
-                            className="flex items-center justify-between p-4 bg-surface rounded-xl border border-surface-container-high hover:border-outline-variant/40 transition-colors"
+                            className="bg-surface rounded-xl border border-surface-container-high overflow-hidden"
                           >
-                            <div>
-                              <div className="font-medium text-body-md text-on-surface">
-                                {type?.name || r.leave_type} ({r.working_days} Day{r.working_days === 1 ? "" : "s"})
+                            <button
+                              type="button"
+                              onClick={() => setExpandedRecentId(isExpanded ? null : r.id)}
+                              className="w-full flex items-center justify-between gap-3 p-4 text-left hover:bg-surface-container-low/50 transition cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm text-on-surface">
+                                  {type?.name || r.leave_type} &middot; {r.working_days} {r.working_days === 1 ? "day" : "days"}
+                                </div>
+                                <div className="text-xs text-[#3D4A3F] mt-0.5 tabular-nums">
+                                  {formatLeaveDate(r.start_date)} &ndash; {formatLeaveDate(r.end_date)}
+                                </div>
                               </div>
-                              <div className="text-body-sm text-on-surface-variant">
-                                {formatLeaveDate(r.start_date)} &ndash; {formatLeaveDate(r.end_date)}
-                              </div>
-                            </div>
 
-                            <div className="flex items-center gap-3">
-                              <span
-                                className={`px-3 py-1 rounded-full text-label-sm font-semibold ${
-                                  isApproved
-                                    ? "bg-[#C4ECD0] text-[#003317]"
-                                    : isPending
-                                    ? "bg-[#FEF3C7] text-[#92400E]"
-                                    : isRejected
-                                    ? "bg-[#FFDAD6] text-[#93000A]"
-                                    : "bg-surface-container-high text-on-surface-variant"
-                                }`}
-                              >
-                                {r.status.toUpperCase()}
-                              </span>
-                            </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span
+                                  className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                    isApproved
+                                      ? "bg-[#C4ECD0] text-[#003317]"
+                                      : isPending
+                                      ? "bg-[#FEF3C7] text-[#92400E]"
+                                      : isRejected
+                                      ? "bg-[#FFDAD6] text-[#93000A]"
+                                      : "bg-surface-container-high text-[#3D4A3F]"
+                                  }`}
+                                >
+                                  {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
+                                </span>
+                                {isExpanded ? (
+                                  <ChevronUpIcon className="h-4 w-4 text-[#3D4A3F]" />
+                                ) : (
+                                  <ChevronDownIcon className="h-4 w-4 text-[#3D4A3F]" />
+                                )}
+                              </div>
+                            </button>
+
+                            {isExpanded && (
+                              <div className="px-4 pb-4 pt-2 border-t border-surface-container-high bg-surface-container-low/40 text-xs text-[#3D4A3F] space-y-2.5">
+                                {isRejected && r.reviewer_note && (
+                                  <div className="rounded-lg bg-[#FFDAD6]/60 border border-[#FFB2B9] p-2.5 text-[#93000A]">
+                                    <span className="font-semibold">Rejection reason: </span>
+                                    {r.reviewer_note}
+                                  </div>
+                                )}
+                                {!isRejected && r.reviewer_note && (
+                                  <div className="rounded-lg bg-[#C4ECD0]/50 border border-[#A8D0B5] p-2.5 text-[#003317]">
+                                    <span className="font-semibold">Manager note: </span>
+                                    {r.reviewer_note}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap justify-between gap-2">
+                                  <span>
+                                    Relief: <strong className="text-on-surface">{handover ? handover.full_name : r.handover_email || "None"}</strong>
+                                  </span>
+                                  <span>
+                                    Reviewer: <strong className="text-on-surface">{r.reviewed_by || "Line Manager"}</strong>
+                                  </span>
+                                </div>
+                                {r.reason && (
+                                  <p className="text-on-surface bg-surface p-2.5 rounded-lg border border-surface-container-high">
+                                    {r.reason}
+                                  </p>
+                                )}
+
+                                <div className="flex items-center justify-end gap-2 pt-1">
+                                  {isPending && (
+                                    <form action={cancelLeaveRequest}>
+                                      <input type="hidden" name="request_id" value={r.id} />
+                                      <button
+                                        type="submit"
+                                        className="rounded-lg border border-[#FFB2B9] bg-[#FFDAD6]/50 px-3 py-1.5 text-xs font-semibold text-[#93000A] hover:bg-[#FFDAD6] transition cursor-pointer"
+                                      >
+                                        Cancel Request
+                                      </button>
+                                    </form>
+                                  )}
+                                  {(isRejected || r.status === "cancelled") && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setLeavePrefill({
+                                          leaveType: r.leave_type,
+                                          startDate: r.start_date,
+                                          endDate: r.end_date,
+                                          handoverEmail: r.handover_email || "",
+                                          reason: r.reason || "",
+                                        });
+                                        document.getElementById("leave-request-form-card")?.scrollIntoView({ behavior: "smooth" });
+                                      }}
+                                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:opacity-95 transition cursor-pointer"
+                                    >
+                                      Resubmit
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -586,20 +660,20 @@ export function DashboardShell({
                   )}
                 </div>
 
-                {/* My Full Leave History Table with Search & Status Filters */}
+                {/* Full Leave History Table */}
                 <section
                   id="leave-history-section"
-                  className="bg-surface-container-low p-6 lg:p-7 rounded-xl shadow-xs border border-surface-container-high"
+                  className="bg-surface-container-low p-6 rounded-xl shadow-xs border border-surface-container-high"
                 >
-                  <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <h2 className="font-headline-sm text-on-surface">My Leave History</h2>
-                      <p className="text-body-sm text-on-surface-variant">Track status, handover details, and manager reviews.</p>
+                      <h2 className="font-headline-sm text-on-surface">Leave History</h2>
+                      <p className="text-xs text-[#3D4A3F]">Search and filter all your requests.</p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="relative">
-                        <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-on-surface-variant" />
+                        <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#3D4A3F]" />
                         <input
                           type="text"
                           placeholder="Search leaves…"
@@ -615,10 +689,10 @@ export function DashboardShell({
                             key={status}
                             type="button"
                             onClick={() => setLeaveStatusFilter(status)}
-                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition ${
+                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition cursor-pointer ${
                               leaveStatusFilter === status
                                 ? "bg-primary text-on-primary shadow-2xs"
-                                : "border border-outline-variant/30 bg-surface text-on-surface-variant hover:bg-surface-container"
+                                : "border border-outline-variant/40 bg-surface text-[#3D4A3F] hover:bg-surface-container"
                             }`}
                           >
                             {status}
@@ -629,7 +703,7 @@ export function DashboardShell({
                   </div>
 
                   {filteredLeaveRequests.length === 0 ? (
-                    <p className="py-8 text-center text-body-sm text-on-surface-variant">
+                    <p className="py-6 text-center text-sm text-[#3D4A3F]">
                       {leaveStatusFilter === "all" && !leaveSearchQuery
                         ? "You have not submitted any leave requests yet."
                         : "No leave requests match your search or filter."}
@@ -638,15 +712,13 @@ export function DashboardShell({
                     <div className="overflow-x-auto rounded-xl border border-surface-container-high bg-surface">
                       <table className="w-full text-left text-xs">
                         <thead>
-                          <tr className="border-b border-surface-container-high text-on-surface-variant uppercase tracking-wider font-semibold bg-surface-container-low/60">
+                          <tr className="border-b border-surface-container-high text-[#3D4A3F] uppercase tracking-wider font-semibold bg-surface-container-low/60">
                             <th className="py-2.5 pr-2 pl-3 w-6"></th>
-                            <th className="py-2.5 pr-4">Type</th>
-                            <th className="px-3 py-2.5">Start</th>
-                            <th className="px-3 py-2.5">End</th>
-                            <th className="px-3 py-2.5">Working Days</th>
-                            <th className="px-3 py-2.5">Relief Colleague</th>
-                            <th className="px-3 py-2.5">Status</th>
-                            <th className="px-3 py-2.5 text-right pr-4">Actions</th>
+                            <th className="py-2.5 pr-3">Type</th>
+                            <th className="px-2 py-2.5">Dates</th>
+                            <th className="px-2 py-2.5">Days</th>
+                            <th className="px-2 py-2.5">Status</th>
+                            <th className="px-2 py-2.5 text-right pr-3">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-surface-container-high">
@@ -657,14 +729,14 @@ export function DashboardShell({
 
                             return (
                               <tr key={r.id} className="group">
-                                <td colSpan={8} className="p-0">
+                                <td colSpan={6} className="p-0">
                                   <div className="hover:bg-surface-container-low/50 transition flex flex-col">
-                                    <div className="flex items-center w-full px-3 py-3">
+                                    <div className="flex items-center w-full px-3 py-3 gap-2">
                                       <div className="w-6 shrink-0">
                                         <button
                                           type="button"
                                           onClick={() => setExpandedLeaveId(isExpanded ? null : r.id)}
-                                          className="rounded p-1 text-on-surface-variant hover:text-on-surface transition cursor-pointer"
+                                          className="rounded p-1 text-[#3D4A3F] hover:text-on-surface transition cursor-pointer"
                                           title={isExpanded ? "Collapse details" : "Expand details"}
                                         >
                                           {isExpanded ? (
@@ -675,108 +747,96 @@ export function DashboardShell({
                                         </button>
                                       </div>
 
-                                      <div className="w-1/3 pr-4">
-                                        <span className="font-semibold text-on-surface block">
+                                      <div className="flex-1 min-w-0">
+                                        <span className="font-semibold text-on-surface block truncate">
                                           {type?.name ?? r.leave_type}
                                         </span>
                                         {r.reviewer_note && (r.status === "approved" || r.status === "rejected") && (
                                           <p
-                                            className={`mt-0.5 text-[11px] leading-tight truncate ${
+                                            className={`mt-0.5 text-xs leading-tight truncate ${
                                               r.status === "approved"
                                                 ? "text-primary font-medium"
                                                 : "text-[#BA1A1A] font-medium"
                                             }`}
                                             title={r.reviewer_note}
                                           >
-                                            <span className="font-bold">Note: </span>
                                             {r.reviewer_note}
                                           </p>
                                         )}
                                       </div>
 
-                                      <div className="w-24 px-3 tabular-nums font-medium text-on-surface-variant">
-                                        {r.start_date}
+                                      <div className="px-2 tabular-nums font-medium text-[#3D4A3F] whitespace-nowrap">
+                                        {formatLeaveDate(r.start_date)} &ndash; {formatLeaveDate(r.end_date)}
                                       </div>
-                                      <div className="w-24 px-3 tabular-nums font-medium text-on-surface-variant">
-                                        {r.end_date}
-                                      </div>
-                                      <div className="w-24 px-3 font-semibold tabular-nums text-on-surface">
+
+                                      <div className="w-12 px-2 font-semibold tabular-nums text-on-surface">
                                         {r.working_days}d
                                       </div>
 
-                                      <div className="flex-1 px-3 text-on-surface-variant truncate">
-                                        {handover ? handover.full_name : r.handover_email || "—"}
-                                      </div>
-
-                                      <div className="w-28 px-3">
+                                      <div className="w-24 px-2">
                                         <span
-                                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                                             STATUS_BADGE[r.status] ?? "bg-surface-container text-on-surface"
                                           }`}
                                         >
-                                          {r.status.toUpperCase()}
+                                          {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
                                         </span>
                                       </div>
 
-                                      <div className="w-20 px-3 text-right pr-4">
+                                      <div className="w-20 px-2 text-right">
                                         {r.status === "pending" && (
                                           <form action={cancelLeaveRequest} className="inline">
                                             <input type="hidden" name="request_id" value={r.id} />
                                             <button
                                               type="submit"
-                                              className="text-xs text-[#BA1A1A] hover:underline font-semibold active:scale-95 transition cursor-pointer"
+                                              className="text-xs text-[#BA1A1A] hover:underline font-semibold cursor-pointer"
                                             >
                                               Cancel
                                             </button>
                                           </form>
                                         )}
+                                        {(r.status === "rejected" || r.status === "cancelled") && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setLeavePrefill({
+                                                leaveType: r.leave_type,
+                                                startDate: r.start_date,
+                                                endDate: r.end_date,
+                                                handoverEmail: r.handover_email || "",
+                                                reason: r.reason || "",
+                                              });
+                                              document.getElementById("leave-request-form-card")?.scrollIntoView({ behavior: "smooth" });
+                                            }}
+                                            className="text-xs text-primary hover:underline font-semibold cursor-pointer"
+                                          >
+                                            Resubmit
+                                          </button>
+                                        )}
                                       </div>
                                     </div>
 
-                                    {/* Expanded Detailed View */}
                                     {isExpanded && (
-                                      <div className="bg-surface-container-low/80 px-8 py-3.5 border-t border-surface-container-high text-xs">
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                          <div>
-                                            <span className="text-[10px] uppercase font-bold text-on-surface-variant block mb-0.5">
-                                              Reason &amp; Handover Brief:
-                                            </span>
-                                            <p className="text-on-surface bg-surface p-2.5 rounded-lg border border-surface-container-high">
-                                              {r.reason || "No specific handover notes recorded."}
-                                            </p>
-                                          </div>
-
-                                          <div>
-                                            <span className="text-[10px] uppercase font-bold text-on-surface-variant block mb-0.5">
-                                              Manager Authorization &amp; Remarks:
-                                            </span>
-                                            <div className="bg-surface p-2.5 rounded-lg border border-surface-container-high space-y-1">
-                                              <div className="flex items-center justify-between text-[11px]">
-                                                <span className="text-on-surface-variant">Reviewer:</span>
-                                                <span className="font-semibold text-on-surface">
-                                                  {r.reviewed_by || "Line Manager"}
-                                                </span>
-                                              </div>
-                                              {r.reviewed_at && (
-                                                <div className="flex items-center justify-between text-[11px]">
-                                                  <span className="text-on-surface-variant">Decision Date:</span>
-                                                  <span className="tabular-nums text-on-surface-variant">
-                                                    {r.reviewed_at.slice(0, 10)}
-                                                  </span>
-                                                </div>
-                                              )}
-                                              {r.reviewer_note && (
-                                                <div className="pt-1 border-t border-surface-container-high text-on-surface">
-                                                  <span className="font-semibold text-on-surface">Remarks: </span>
-                                                  <span>{r.reviewer_note}</span>
-                                                </div>
-                                              )}
-                                            </div>
-                                          </div>
+                                      <div className="bg-surface-container-low/80 px-6 py-3.5 border-t border-surface-container-high text-xs space-y-2">
+                                        <div className="flex flex-wrap justify-between gap-2 text-[#3D4A3F]">
+                                          <span>
+                                            Relief: <strong className="text-on-surface">{handover ? handover.full_name : r.handover_email || "None"}</strong>
+                                          </span>
+                                          <span>
+                                            Reviewer: <strong className="text-on-surface">{r.reviewed_by || "Line Manager"}</strong>
+                                          </span>
                                         </div>
-                                        <div className="mt-2 text-[10px] text-on-surface-variant text-right">
-                                          Submitted: {r.created_at ? r.created_at.slice(0, 19).replace("T", " ") : "—"}
-                                        </div>
+                                        {r.reason && (
+                                          <p className="text-on-surface bg-surface p-2.5 rounded-lg border border-surface-container-high">
+                                            {r.reason}
+                                          </p>
+                                        )}
+                                        {r.reviewer_note && (
+                                          <p className="text-on-surface bg-surface p-2.5 rounded-lg border border-surface-container-high">
+                                            <span className="font-semibold">Remarks: </span>
+                                            {r.reviewer_note}
+                                          </p>
+                                        )}
                                       </div>
                                     )}
                                   </div>
@@ -789,18 +849,6 @@ export function DashboardShell({
                     </div>
                   )}
                 </section>
-              </div>
-
-              {/* RIGHT COLUMN: Intuitive 'Apply for Leave' Form (5 Columns) */}
-              <div className="lg:col-span-5">
-                <LeaveRequestForm
-                  currentUserEmail={currentUserEmail}
-                  leaveTypes={leaveTypes}
-                  balances={myBalances}
-                  teamMembers={teamMembers}
-                  existingRequests={allLeaveRequests}
-                  externalSelectedType={selectedLeaveCategory}
-                />
               </div>
             </div>
           </div>
