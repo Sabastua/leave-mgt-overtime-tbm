@@ -183,7 +183,7 @@ export function OvertimeRequestForm({
   return (
     <div
       id="overtime-claim-form-section"
-      className="flex flex-col bg-surface-container-low rounded-xl p-6 lg:p-7 shadow-sm border border-surface-container-high/60"
+      className="flex flex-col glass-card rounded-xl p-6 lg:p-7"
     >
       {/* Header */}
       <div className="mb-5">

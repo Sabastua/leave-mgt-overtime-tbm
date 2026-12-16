@@ -36,10 +36,10 @@ export function LeaveRadialStackedCard({
     <button
       type="button"
       onClick={() => onSelectType?.(leaveType.code)}
-      className={`w-full text-left bg-surface-container-low p-4 rounded-xl flex items-center gap-3.5 transition-all duration-150 border cursor-pointer ${
+      className={`w-full text-left glass-card p-4 rounded-xl flex items-center gap-3.5 transition-all duration-150 cursor-pointer ${
         isSelected
-          ? "border-primary ring-2 ring-primary/20 bg-surface-container-lowest shadow-sm"
-          : "border-surface-container-high hover:border-outline-variant hover:bg-surface-container-lowest"
+          ? "!border-primary ring-2 ring-primary/20 !bg-white/95 shadow-sm"
+          : "hover:!border-outline-variant hover:!bg-white/90"
       }`}
     >
       {/* Compact Circular Progress Ring (Uniform Primary Green) */}

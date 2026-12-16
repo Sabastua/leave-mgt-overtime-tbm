@@ -218,7 +218,7 @@ export function LeaveRequestForm({
   return (
     <div
       id="leave-request-form-card"
-      className="bg-surface-container-low p-6 lg:p-7 rounded-xl shadow-xs border border-surface-container-high"
+      className="glass-card p-6 lg:p-7 rounded-xl"
     >
       {/* Form Header */}
       <div className="mb-5 pb-4 border-b border-surface-container-high flex flex-wrap items-center justify-between gap-2">

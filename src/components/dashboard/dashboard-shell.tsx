@@ -243,9 +243,9 @@ export function DashboardShell({
   const unreadCount = allStaffNotices.length;
 
   return (
-    <div className="flex flex-1 flex-col">
-      {/* Top Header */}
-      <header className="border-b border-[#E5E7EB] bg-white">
+    <div className="flex flex-1 flex-col glass-backdrop min-h-screen">
+      {/* Sticky Frosted Glass Header */}
+      <header className="sticky top-0 z-40 glass-header">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#00A859] font-bold text-white shadow-xs">
@@ -529,7 +529,7 @@ export function DashboardShell({
               {/* RIGHT COLUMN: Interactive Recent Activity & Full Leave History */}
               <div className="lg:col-span-6 flex flex-col gap-6">
                 {/* Recent Leave Activity */}
-                <div className="bg-surface-container-low p-6 rounded-xl shadow-xs border border-surface-container-high">
+                <div className="glass-card p-6 rounded-xl">
                   <div className="flex justify-between items-center mb-4">
                     <h3 className="font-headline-sm text-on-surface">Recent Activity</h3>
                     <span className="text-xs bg-surface-container px-3 py-1 rounded-full text-[#3D4A3F] font-medium">
@@ -663,7 +663,7 @@ export function DashboardShell({
                 {/* Full Leave History Table */}
                 <section
                   id="leave-history-section"
-                  className="bg-surface-container-low p-6 rounded-xl shadow-xs border border-surface-container-high"
+                  className="glass-card p-6 rounded-xl"
                 >
                   <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -860,7 +860,7 @@ export function DashboardShell({
             {/* Top Summary Metric Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
               {/* Card 1: Approved Overtime */}
-              <div className="flex flex-col bg-surface-container-low rounded-xl p-6 shadow-sm border border-surface-container-high/60 relative overflow-hidden">
+              <div className="flex flex-col glass-card rounded-xl p-6 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
                 <div className="mb-4">
                   <span className="text-label-md text-on-surface-variant uppercase tracking-wider font-semibold">
@@ -883,7 +883,7 @@ export function DashboardShell({
               </div>
 
               {/* Card 2: Pending Approvals */}
-              <div className="flex flex-col bg-surface-container-low rounded-xl p-6 shadow-sm border border-surface-container-high/60 relative overflow-hidden">
+              <div className="flex flex-col glass-card rounded-xl p-6 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-[#009dd3]/5 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
                 <div className="mb-4">
                   <span className="text-label-md text-on-surface-variant uppercase tracking-wider font-semibold">
@@ -919,8 +919,8 @@ export function DashboardShell({
                 />
               </div>
 
-              {/* Right Column: Clean, spacious Overtime Claims Ledger table */}
-              <div className="lg:col-span-8 flex flex-col bg-surface-container-low rounded-xl p-6 lg:p-7 shadow-sm border border-surface-container-high/60">
+              {/* Right Column: Overtime Log Ledger */}
+              <div className="lg:col-span-8 flex flex-col glass-card rounded-xl p-6 lg:p-7">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                   <div>
                     <h2 className="font-headline-md text-on-surface">
@@ -1234,8 +1234,8 @@ export function DashboardShell({
 
         {/* Notification Center Modal */}
         {isNotificationCenterOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-2xs animate-in fade-in">
-            <div className="w-full max-w-lg rounded-xl bg-white p-6 border border-[#E5E7EB] shadow-lg flex flex-col max-h-[85vh]">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs animate-in fade-in">
+            <div className="w-full max-w-lg rounded-xl glass-modal p-6 flex flex-col max-h-[85vh]">
               {/* Header */}
               <div className="flex items-center justify-between pb-4 border-b border-gray-100">
                 <div className="flex items-center gap-2.5">
@@ -1367,8 +1367,8 @@ export function DashboardShell({
 
         {/* Self-Service Profile Modal */}
         {isProfileModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-2xs animate-in fade-in">
-            <div className="w-full max-w-md rounded-xl bg-white p-6 border border-[#E5E7EB] shadow-lg">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs animate-in fade-in">
+            <div className="w-full max-w-md rounded-xl glass-modal p-6">
               <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                 <div className="flex items-center gap-2">
                   <UserIcon className="h-5 w-5 text-[#00A859]" />
@@ -1487,9 +1487,9 @@ export function DashboardShell({
           <div
             role="status"
             aria-live="polite"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#F9F9F9]/80 backdrop-blur-xs animate-in fade-in"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#F6F8F7]/65 backdrop-blur-sm animate-in fade-in"
           >
-            <div className="flex flex-col items-center gap-3.5 rounded-xl border border-[#E5E7EB] bg-white px-8 py-7 shadow-lg">
+            <div className="flex flex-col items-center gap-3.5 rounded-xl glass-modal px-8 py-7">
               <svg
                 className="h-8 w-8 animate-spin text-[#00A859]"
                 xmlns="http://www.w3.org/2000/svg"

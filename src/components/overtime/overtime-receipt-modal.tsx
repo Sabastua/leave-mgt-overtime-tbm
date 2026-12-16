@@ -127,7 +127,7 @@ export function OvertimeReceiptModal({
       ref={dialogRef}
       aria-labelledby={titleId}
       {...({ closedby: "any" } as Record<string, unknown>)}
-      className="m-auto w-[calc(100%-2rem)] max-w-3xl rounded-2xl bg-surface-container-lowest p-0 text-on-surface shadow-2xl border border-outline-variant/30 open:flex open:flex-col max-h-[90vh] overflow-hidden print:max-h-none print:w-full print:max-w-none print:shadow-none print:border-0"
+      className="m-auto w-[calc(100%-2rem)] max-w-3xl rounded-2xl glass-modal p-0 text-on-surface open:flex open:flex-col max-h-[90vh] overflow-hidden print:max-h-none print:w-full print:max-w-none print:shadow-none print:border-0 print:bg-white"
     >
       {/* Modal Header with Safaricom Green Accent */}
       <div className="bg-primary text-on-primary px-6 py-4 flex items-center justify-between relative overflow-hidden shrink-0">

@@ -392,3 +392,75 @@ input[type="radio"] {
 .card-surface:hover {
   box-shadow: 0 4px 12px rgba(10, 47, 29, 0.08);
 }
+
+/* ==========================================================================
+   Enterprise Liquid Glass Layer
+   ========================================================================== */
+.glass-backdrop {
+  background-color: #f6f8f7;
+  background-image:
+    radial-gradient(at 8% 4%, rgba(0, 168, 89, 0.09) 0px, transparent 42%),
+    radial-gradient(at 92% 8%, rgba(196, 236, 208, 0.35) 0px, transparent 45%),
+    radial-gradient(at 50% 95%, rgba(0, 109, 56, 0.05) 0px, transparent 50%);
+  background-attachment: fixed;
+}
+
+.glass-header {
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+  border-bottom: 1px solid rgba(188, 202, 188, 0.55);
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.6),
+    0 4px 20px rgba(10, 47, 29, 0.04);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.74);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  backdrop-filter: blur(16px) saturate(155%);
+  border: 1px solid rgba(188, 202, 188, 0.52);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 6px 24px rgba(10, 47, 29, 0.05);
+}
+
+.glass-modal {
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  backdrop-filter: blur(24px) saturate(175%);
+  border: 1px solid rgba(188, 202, 188, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 20px 48px rgba(10, 47, 29, 0.14);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-header,
+  .glass-card,
+  .glass-modal {
+    background: #ffffff;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-header,
+  .glass-card,
+  .glass-modal {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media print {
+  .glass-backdrop,
+  .glass-header,
+  .glass-card,
+  .glass-modal {
+    background: #ffffff !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+}
